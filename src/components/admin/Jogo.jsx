@@ -29,6 +29,10 @@ export default function Jogo({ t }) {
     const scheduledMatches = ((t.state.bracket && t.state.bracket.matches) || []).filter(match =>
       match.status === 'scheduled' && t.teams.includes(match.teamA) && t.teams.includes(match.teamB)
     );
+    const matchingGroupFixture = scheduledMatches.find(match => /grupo/i.test(match.phase || '')
+      && ((match.teamA === teamA && match.teamB === teamB) || (match.teamA === teamB && match.teamB === teamA)));
+    const selectedBracketMatch = scheduledMatches.find(match => match.id === bracketMatchId) || matchingGroupFixture;
+    const isGroupStageMatch = Boolean(selectedBracketMatch && /grupo/i.test(selectedBracketMatch.phase || ''));
     return (
       <div className="card">
         <h3>Novo jogo</h3>
@@ -56,38 +60,42 @@ export default function Jogo({ t }) {
         <select value={teamB} onChange={e => { setTeamB(e.target.value); setBracketMatchId(''); }}>
           {t.teams.map(tm => <option key={tm} value={tm}>{tm}</option>)}
         </select>
-        <label>Melhor de</label>
-        <select value={bestOf} onChange={e => setBestOf(parseInt(e.target.value, 10))}>
-          <option value={3}>3 sets</option>
-          <option value={1}>1 set</option>
-          <option value={5}>5 sets</option>
-        </select>
-        <label>Pontos nos sets normais</label>
-        <select value={targetSel} onChange={e => setTargetSel(e.target.value)}>
-          <option value="15">15 pontos</option>
-          <option value="21">21 pontos</option>
-          <option value="25">25 pontos</option>
-          <option value="custom">Outro valor...</option>
-        </select>
-        {targetSel === 'custom' && (
-          <div style={{ marginTop: 8 }}>
-            <input type="text" inputMode="numeric" placeholder="Ex: 12" value={customTarget} onChange={e => setCustomTarget(e.target.value)} />
-          </div>
-        )}
-        {bestOf > 1 && <>
-          <label>Pontos no set decisivo</label>
-          <select value={decidingTargetSel} onChange={e => setDecidingTargetSel(e.target.value)}>
-            <option value="same">Igual aos sets normais</option>
+        {isGroupStageMatch ? <div className="card muted" style={{ marginTop: 10 }}>
+          Fase de grupos: 1 set até 25 pontos, com diferença mínima de 2 pontos.
+        </div> : <>
+          <label>Melhor de</label>
+          <select value={bestOf} onChange={e => setBestOf(parseInt(e.target.value, 10))}>
+            <option value={3}>3 sets</option>
+            <option value={1}>1 set</option>
+            <option value={5}>5 sets</option>
+          </select>
+          <label>Pontos nos sets normais</label>
+          <select value={targetSel} onChange={e => setTargetSel(e.target.value)}>
             <option value="15">15 pontos</option>
             <option value="21">21 pontos</option>
             <option value="25">25 pontos</option>
             <option value="custom">Outro valor...</option>
           </select>
-          {decidingTargetSel === 'custom' && (
+          {targetSel === 'custom' && (
             <div style={{ marginTop: 8 }}>
-              <input type="text" inputMode="numeric" placeholder="Ex: 12" value={customDecidingTarget} onChange={e => setCustomDecidingTarget(e.target.value)} />
+              <input type="text" inputMode="numeric" placeholder="Ex: 12" value={customTarget} onChange={e => setCustomTarget(e.target.value)} />
             </div>
           )}
+          {bestOf > 1 && <>
+            <label>Pontos no set decisivo</label>
+            <select value={decidingTargetSel} onChange={e => setDecidingTargetSel(e.target.value)}>
+              <option value="same">Igual aos sets normais</option>
+              <option value="15">15 pontos</option>
+              <option value="21">21 pontos</option>
+              <option value="25">25 pontos</option>
+              <option value="custom">Outro valor...</option>
+            </select>
+            {decidingTargetSel === 'custom' && (
+              <div style={{ marginTop: 8 }}>
+                <input type="text" inputMode="numeric" placeholder="Ex: 12" value={customDecidingTarget} onChange={e => setCustomDecidingTarget(e.target.value)} />
+              </div>
+            )}
+          </>}
         </>}
         <label style={{ display: 'flex', alignItems: 'center', gap: 8, textTransform: 'none', letterSpacing: 0, color: 'var(--navy)' }}>
           <input type="checkbox" checked={isPractice} onChange={event => setIsPractice(event.target.checked)} />
@@ -96,10 +104,11 @@ export default function Jogo({ t }) {
         <button className="btn btn-primary btn-block" style={{ marginTop: 16 }} onClick={() => {
           if (teamA === teamB) { toast('Escolha times diferentes'); return; }
           if (!t.isTeamEligible(teamA) || !t.isTeamEligible(teamB)) { toast('Cada time precisa ter exatamente 6 jogadores com inscrição válida para jogar.'); return; }
-          const target = targetSel === 'custom' ? parseInt(customTarget, 10) : parseInt(targetSel, 10);
-          const decidingTarget = bestOf === 1 || decidingTargetSel === 'same' ? target : decidingTargetSel === 'custom' ? parseInt(customDecidingTarget, 10) : parseInt(decidingTargetSel, 10);
+          const matchBestOf = isGroupStageMatch ? 1 : bestOf;
+          const target = isGroupStageMatch ? 25 : targetSel === 'custom' ? parseInt(customTarget, 10) : parseInt(targetSel, 10);
+          const decidingTarget = isGroupStageMatch ? 25 : matchBestOf === 1 || decidingTargetSel === 'same' ? target : decidingTargetSel === 'custom' ? parseInt(customDecidingTarget, 10) : parseInt(decidingTargetSel, 10);
           if (!target || target < 1 || !decidingTarget || decidingTarget < 1) { toast('Informe uma pontuacao valida para cada set'); return; }
-          t.startMatch({ teamA, teamB, bestOf, target, decidingTarget, bracketMatchId: isPractice ? null : bracketMatchId || null, isPractice });
+          t.startMatch({ teamA, teamB, bestOf: matchBestOf, target, decidingTarget, bracketMatchId: isPractice ? null : selectedBracketMatch?.id || bracketMatchId || null, isPractice, phase: selectedBracketMatch?.phase || '' });
           setIsPractice(false);
         }}>Iniciar jogo</button>
       </div>

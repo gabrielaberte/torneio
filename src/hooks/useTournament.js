@@ -261,11 +261,15 @@ export function useTournament(eventId) {
     return { inserted, updated, ignored: selections.length - selected.length, conflicts: 0 };
   }
   /* ---------- Jogo ao vivo ---------- */
-  function startMatch({ teamA, teamB, bestOf, target, decidingTarget = target, bracketMatchId = null, isPractice = false }) {
+  function startMatch({ teamA, teamB, bestOf, target, decidingTarget = target, bracketMatchId = null, isPractice = false, phase = '' }) {
+    const isGroupStage = /grupo/i.test(phase);
+    const matchBestOf = isGroupStage ? 1 : bestOf;
+    const matchTarget = isGroupStage ? 25 : target;
+    const matchDecidingTarget = isGroupStage ? 25 : decidingTarget;
     update(s => {
-      s.current = { teamA, teamB, bestOf, target, decidingTarget, bracketMatchId, isPractice: Boolean(isPractice), sets: [], setsWonA: 0, setsWonB: 0, currentSet: { a: 0, b: 0 }, log: [], matchStats: {}, undoStack: [] };
+      s.current = { teamA, teamB, bestOf: matchBestOf, target: matchTarget, decidingTarget: matchDecidingTarget, bracketMatchId, isPractice: Boolean(isPractice), sets: [], setsWonA: 0, setsWonB: 0, currentSet: { a: 0, b: 0 }, log: [], matchStats: {}, undoStack: [] };
       if (bracketMatchId && s.bracket && s.bracket.matches) {
-        s.bracket.matches = s.bracket.matches.map(match => match.id === bracketMatchId ? { ...match, status: 'live', target, decidingTarget, bestOf, isPractice: Boolean(isPractice) } : match);
+        s.bracket.matches = s.bracket.matches.map(match => match.id === bracketMatchId ? { ...match, status: 'live', target: matchTarget, decidingTarget: matchDecidingTarget, bestOf: matchBestOf, isPractice: Boolean(isPractice) } : match);
       }
       return s;
     });
@@ -403,11 +407,14 @@ export function useTournament(eventId) {
     update(s => {
       const eligible = [...new Set(s.teamEntries || s.roster.map(p => p.team).filter(Boolean))].filter(team => s.roster.filter(p => p.team === team && p.registrationValid !== false).length === 6);
       if (eligible.length !== 6) return s;
-      s.bracket = { groupTeams: eligible, matches: eligible.flatMap((a, i) => eligible.slice(i + 1).map(b => ({ id: uid(), phase: 'Fase de grupos', teamA: a, teamB: b, scheduledAt: '', status: 'scheduled', bestOf: 3 }))) };
+      s.bracket = { groupTeams: eligible, matches: eligible.flatMap((a, i) => eligible.slice(i + 1).map(b => ({ id: uid(), phase: 'Fase de grupos', teamA: a, teamB: b, scheduledAt: '', status: 'scheduled', bestOf: 1, target: 25, decidingTarget: 25 }))) };
       return s;
     });
   }
-  const groupStandings = useMemo(() => calculateGroupStandings((state.bracket && state.bracket.groupTeams) || [], (state.bracket && state.bracket.matches) || []), [state.bracket]);
+  const groupTeams = useMemo(() => state.bracket && state.bracket.groupTeams && state.bracket.groupTeams.length
+    ? state.bracket.groupTeams
+    : [...((state.bracket && state.bracket.groupA) || []), ...((state.bracket && state.bracket.groupB) || [])], [state.bracket]);
+  const groupStandings = useMemo(() => calculateGroupStandings(groupTeams, (state.bracket && state.bracket.matches) || []), [state.bracket, groupTeams]);
   function generateDoubleElimination(firstChoiceRank) {
     update(s => {
       const ranking = calculateGroupStandings((s.bracket && s.bracket.groupTeams) || [], (s.bracket && s.bracket.matches) || []);
@@ -853,7 +860,7 @@ function resolveBracketProgression(matches) {
 
 function buildBracketMatches(groupA, groupB) {
   const groupMatches = (teams, phase) => teams.flatMap((teamA, index) =>
-    teams.slice(index + 1).map(teamB => ({ id: uid(), phase, teamA, teamB, scheduledAt: '', status: 'scheduled' }))
+    teams.slice(index + 1).map(teamB => ({ id: uid(), phase, teamA, teamB, scheduledAt: '', status: 'scheduled', bestOf: 1, target: 25, decidingTarget: 25 }))
   );
   return [
     ...groupMatches(groupA, 'Grupo A'),
@@ -867,16 +874,22 @@ function buildBracketMatches(groupA, groupB) {
 
 function calculateGroupStandings(teams, matches) {
   const rows = Object.fromEntries(teams.map(name => [name, { name, points: 0, wins: 0, pointDiff: 0, head: {}, played: 0 }]));
-  matches.filter(match => match.phase === 'Fase de grupos' && match.status === 'done' && match.winner && !match.isPractice).forEach(match => {
+  matches.filter(match => /grupo/i.test(match.phase || '') && match.status === 'done' && match.winner && !match.isPractice).forEach(match => {
     const a = rows[match.teamA], b = rows[match.teamB]; if (!a || !b) return;
-    const aWon = match.winner === match.teamA, loserSets = aWon ? match.setsWonB : match.setsWonA;
+    const aWon = match.winner === match.teamA;
+    const matchSets = match.sets || [];
+    const finalSet = matchSets[matchSets.length - 1] || {};
+    const winnerScore = Number(aWon ? finalSet.a : finalSet.b) || 0;
+    const deuceWin = winnerScore > 25;
     const winner = aWon ? a : b, loser = aWon ? b : a;
-    winner.points += loserSets === 0 ? 3 : 2; loser.points += loserSets === 1 ? 1 : 0; winner.wins += 1; a.played += 1; b.played += 1;
+    winner.points += deuceWin ? 2 : 3; loser.points += deuceWin ? 1 : 0; winner.wins += 1; a.played += 1; b.played += 1;
     (match.sets || []).forEach(set => { a.pointDiff += set.a - set.b; b.pointDiff += set.b - set.a; });
     winner.head[loser.name] = (winner.head[loser.name] || 0) + 1;
   });
-  const groupMatches = matches.filter(match => match.phase === 'Fase de grupos');
-  return Object.values(rows).sort((a, b) => b.points - a.points || b.wins - a.wins || (b.head[a.name] || 0) - (a.head[b.name] || 0) || b.pointDiff - a.pointDiff || a.name.localeCompare(b.name)).map((row, i) => {
+  const groupMatches = matches.filter(match => /grupo/i.test(match.phase || ''));
+  return Object.values(rows).map(row => ({ ...row, pointDiff: Math.max(0, row.pointDiff) }))
+    .sort((a, b) => b.points - a.points || b.wins - a.wins || (b.head[a.name] || 0) - (a.head[b.name] || 0) || b.pointDiff - a.pointDiff || a.name.localeCompare(b.name))
+    .map((row, i) => {
     const expected = groupMatches.filter(match => match.teamA === row.name || match.teamB === row.name).length;
     const completed = groupMatches.filter(match => match.status === 'done' && (match.teamA === row.name || match.teamB === row.name)).length;
     return { ...row, rank: i + 1, finished: expected > 0 && completed === expected };
