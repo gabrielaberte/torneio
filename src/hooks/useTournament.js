@@ -264,8 +264,8 @@ export function useTournament(eventId) {
   function startMatch({ teamA, teamB, bestOf, target, decidingTarget = target, bracketMatchId = null, isPractice = false, phase = '' }) {
     const isGroupStage = /grupo/i.test(phase);
     const matchBestOf = isGroupStage ? 1 : bestOf;
-    const matchTarget = isGroupStage ? 25 : target;
-    const matchDecidingTarget = isGroupStage ? 25 : decidingTarget;
+    const matchTarget = target;
+    const matchDecidingTarget = isGroupStage ? target : decidingTarget;
     update(s => {
       s.current = { teamA, teamB, bestOf: matchBestOf, target: matchTarget, decidingTarget: matchDecidingTarget, bracketMatchId, isPractice: Boolean(isPractice), sets: [], setsWonA: 0, setsWonB: 0, currentSet: { a: 0, b: 0 }, log: [], matchStats: {}, undoStack: [] };
       if (bracketMatchId && s.bracket && s.bracket.matches) {
@@ -880,7 +880,8 @@ function calculateGroupStandings(teams, matches) {
     const matchSets = match.sets || [];
     const finalSet = matchSets[matchSets.length - 1] || {};
     const winnerScore = Number(aWon ? finalSet.a : finalSet.b) || 0;
-    const deuceWin = winnerScore > 25;
+    const target = Number(match.target) || 25;
+    const deuceWin = winnerScore > target;
     const winner = aWon ? a : b, loser = aWon ? b : a;
     winner.points += deuceWin ? 2 : 3; loser.points += deuceWin ? 1 : 0; winner.wins += 1; a.played += 1; b.played += 1;
     (match.sets || []).forEach(set => { a.pointDiff += set.a - set.b; b.pointDiff += set.b - set.a; });

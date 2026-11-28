@@ -60,9 +60,23 @@ export default function Jogo({ t }) {
         <select value={teamB} onChange={e => { setTeamB(e.target.value); setBracketMatchId(''); }}>
           {t.teams.map(tm => <option key={tm} value={tm}>{tm}</option>)}
         </select>
-        {isGroupStageMatch ? <div className="card muted" style={{ marginTop: 10 }}>
-          Fase de grupos: 1 set até 25 pontos, com diferença mínima de 2 pontos.
-        </div> : <>
+        {isGroupStageMatch ? <>
+          <div className="card muted" style={{ marginTop: 10 }}>
+            Fase de grupos: 1 set, com diferença mínima de 2 pontos.
+          </div>
+          <label>Pontos do set</label>
+          <select value={targetSel} onChange={e => setTargetSel(e.target.value)}>
+            <option value="15">15 pontos</option>
+            <option value="21">21 pontos</option>
+            <option value="25">25 pontos</option>
+            <option value="custom">Outro valor...</option>
+          </select>
+          {targetSel === 'custom' && (
+            <div style={{ marginTop: 8 }}>
+              <input type="text" inputMode="numeric" placeholder="Ex: 12" value={customTarget} onChange={e => setCustomTarget(e.target.value)} />
+            </div>
+          )}
+        </> : <>
           <label>Melhor de</label>
           <select value={bestOf} onChange={e => setBestOf(parseInt(e.target.value, 10))}>
             <option value={3}>3 sets</option>
@@ -105,8 +119,8 @@ export default function Jogo({ t }) {
           if (teamA === teamB) { toast('Escolha times diferentes'); return; }
           if (!t.isTeamEligible(teamA) || !t.isTeamEligible(teamB)) { toast('Cada time precisa ter exatamente 6 jogadores com inscrição válida para jogar.'); return; }
           const matchBestOf = isGroupStageMatch ? 1 : bestOf;
-          const target = isGroupStageMatch ? 25 : targetSel === 'custom' ? parseInt(customTarget, 10) : parseInt(targetSel, 10);
-          const decidingTarget = isGroupStageMatch ? 25 : matchBestOf === 1 || decidingTargetSel === 'same' ? target : decidingTargetSel === 'custom' ? parseInt(customDecidingTarget, 10) : parseInt(decidingTargetSel, 10);
+          const target = targetSel === 'custom' ? parseInt(customTarget, 10) : parseInt(targetSel, 10);
+          const decidingTarget = isGroupStageMatch || matchBestOf === 1 || decidingTargetSel === 'same' ? target : decidingTargetSel === 'custom' ? parseInt(customDecidingTarget, 10) : parseInt(decidingTargetSel, 10);
           if (!target || target < 1 || !decidingTarget || decidingTarget < 1) { toast('Informe uma pontuacao valida para cada set'); return; }
           t.startMatch({ teamA, teamB, bestOf: matchBestOf, target, decidingTarget, bracketMatchId: isPractice ? null : selectedBracketMatch?.id || bracketMatchId || null, isPractice, phase: selectedBracketMatch?.phase || '' });
           setIsPractice(false);
